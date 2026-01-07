@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Fixed Cannabis Game</title>
+
+  <style>
+    body {
+      margin: 0;
+      background: #c8e6c9;
+      overflow: hidden;
+      font-family: sans-serif;
+    }
+
+    #game {
+      position: relative;
+      width: 100vw;
+      height: 240px;
+      border-bottom: 4px solid #2e7d32;
+      overflow: hidden;
+    }
+
+    #player {
+      position: absolute;
+      bottom: 0;
+      left: 50px;
+      width: 40px;
+      height: 60px;
+      z-index: 10;
+      transition: bottom 0.2s ease;
+    }
+
+    #player img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      image-rendering: pixelated;
+    }
+
+    .obstacle {
+      position: absolute;
+      bottom: 0;
+      right: -60px;
+      font-size: 40px;
+      animation: moveObstacle 3s linear forwards;
+    }
+
+    .leaf {
+      position: absolute;
+      bottom: 120px;
+      right: -30px;
+      font-size: 30px;
+      animation: moveLeaf 5s linear forwards;
+    }
+
+    @keyframes moveObstacle {
+      from { right: -60px; }
+      to   { right: 100vw; }
+    }
+
+    @keyframes moveLeaf {
+      from { right: -30px; }
+      to   { right: 100vw; }
+    }
+
+    #score {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      font-weight: bold;
+      color: #2e7d32;
+      z-index: 20;
+    }
+
+    #leaderboard {
+      display: none;
+      position: absolute;
+      inset: 0;
+      background: rgba(0,0,0,0.65);
+      color: white;
+      font-size: 20px;
+      text-align: center;
+      padding-top: 40px;
+      z-index: 100;
+    }
+
+    #leaderboard button {
+      margin-top: 20px;
+      font-size: 16px;
+      padding: 8px 16px;
+      cursor: pointer;
+    }
+  </style>
+</head>
+
+<body>
+  <div id="game">
+    <div id="player">
+      <img
+        id="player-img"
+        src="https://i.ibb.co/mFGt8kpk/8bit-BTJ.png"
+        alt="Player"
+      />
+    </div>
+    <div id="score">Score: 0</div>
+  </div>
+
+  <div id="leaderboard">
+    <h2>🏆 High Scores</h2>
+    <ol id="scoresList"></ol>
+    <button onclick="window.location.reload()">Play Again</button>
+  </div>
+
+  <script>
+    const player = document.getElementById('player');
+    const game = document.getElementById('game');
+    const scoreDisplay = document.getElementById('score');
+
+    let score = 0;
+    let leaderboard = JSON.parse(localStorage.getItem('leaderboard')) || [];
+    let gameOver = false;
+    let isJumping = false;
+
+    function jump() {
+      const bottomValue = parseInt(getComputedStyle(player).bottom);
+      if (isJumping || bottomValue > 0) return;
+
+      isJumping = true;
+      player.style.bottom = '100px';
+
+      setTimeout(() => {
+        player.style.bottom = '0px';
+        setTimeout(() => {
+          isJumping = false;
+        }, 200);
+      }, 400);
+    }
+
+    document.addEventListener('keydown', (e) => {
+      if (e.code === 'Space' || e.code === 'ArrowUp') {
+        e.preventDefault();
+        if (!e.repeat) jump();
+      }
+    });
+
+    function getRects(el) {
+      return el.getBoundingClientRect();
+    }
+
+    function createObstacle() {
+      const isCop = Math.random() < 0.3;
+      const symbol = isCop ? '👮' : '🚧';
+
+      const obs = document.createElement('div');
+      obs.className = 'obstacle';
+      obs.textContent = symbol;
+      game.appendChild(obs);
+
+      const check = setInterval(() => {
+        const obsRect = getRects(obs);
+        const playerRect = getRects(player);
+
+        const collided =
+          obsRect.left < playerRect.right &&
+          obsRect.right > playerRect.left &&
+          obsRect.top < playerRect.bottom &&
+          obsRect.bottom > playerRect.top &&
+          (!isJumping || symbol === '👮');
+
+        if (collided && !gameOver) {
+          gameOver = true;
+          clearInterval(check);
+
+          if (score > 0) {
+            checkLeaderboard(score);
+          } else {
+            alert('Game Over! Score: ' + score);
+            location.reload();
+          }
+        }
+
+        if (obsRect.left < 0) {
+          clearInterval(check);
+          obs.remove();
+          if (!gameOver) {
+            score++;
+            scoreDisplay.textContent = 'Score: ' + score;
+          }
+        }
+      }, 20);
+    }
+
+    function createLeaf() {
+      const leaf = document.createElement('div');
+      leaf.className = 'leaf';
+      leaf.textContent = '🍃';
+      game.appendChild(leaf);
+
+      const check = setInterval(() => {
+        const leafRect = getRects(leaf);
+        const playerRect = getRects(player);
+
+        if (
+          leafRect.left < playerRect.right &&
+          leafRect.right > playerRect.left &&
+          leafRect.top < playerRect.bottom &&
+          leafRect.bottom > playerRect.top
+        ) {
+          clearInterval(check);
+          leaf.remove();
+          score += 5;
+          scoreDisplay.textContent = 'Score: ' + score;
+        }
+
+        if (leafRect.left < 0) {
+          clearInterval(check);
+          leaf.remove();
+        }
+      }, 20);
+    }
+
+    setInterval(() => {
+      if (!gameOver) createObstacle();
+    }, 2000);
+
+    setInterval(() => {
+      if (!gameOver) createLeaf();
+    }, 5000);
+
+    function checkLeaderboard(score) {
+      leaderboard.push({ initials: '---', score });
+      leaderboard.sort((a, b) => b.score - a.score);
+      leaderboard = leaderboard.slice(0, 5);
+
+      const index = leaderboard.findIndex(e => e.initials === '---');
+      if (index !== -1) {
+        let initials = (prompt("🎉 High Score! Enter your initials (3 chars):") || "")
+          .trim()
+          .toUpperCase()
+          .slice(0, 3);
+
+        if (!initials) initials = "???";
+        leaderboard[index].initials = initials;
+        localStorage.setItem('leaderboard', JSON.stringify(leaderboard));
+      }
+
+      showLeaderboard();
+    }
+
+    function showLeaderboard() {
+      const board = document.getElementById('leaderboard');
+      const list = document.getElementById('scoresList');
+      list.innerHTML = leaderboard
+        .map(e => `<li>${e.initials} — ${e.score}</li>`)
+        .join('');
+      board.style.display = 'block';
+    }
+  </script>
+</body>
+</html>
+Add game
